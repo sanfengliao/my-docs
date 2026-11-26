@@ -7,15 +7,21 @@
 在 CAP 架构之前，Blink 使用的是 **Pre-Composite** 模型：
 
 - **问题**：在 Paint 之前就决定分层策略，很多情况下过度保守
+
 - **限制**：属性变化（如 transform、opacity）需要重新 Paint
+
 - **复杂性**：Paint 和 Composite 逻辑耦合
 
 **CAP 的优势**：
 
 1. **延迟合成决策**：在 Paint 完成后再决定如何分层，更灵活准确
+
 2. **减少重绘**：属性变化不需要重新 Paint，只需更新 cc 属性树
+
 3. **更好的缓存**：DisplayItem 缓存独立于 layer 结构
+
 4. **统一架构**：所有平台使用相同的 Paint → CAP → Raster 流程
+
 5. **优化机会**：可以根据实际绘制结果做更智能的分层优化
 
 ---
@@ -54,7 +60,9 @@ Blink 主线程:
 Layerizer 负责分析 `PaintArtifact` 的所有 `PaintChunk`，决定：
 
 - 哪些 chunks 可以合并到同一个 composited layer
+
 - 哪些需要独立成层（因为 overlap、transform、will-change 等）
+
 - 如何处理 effect 和 isolation
 
 ## 核心代码
@@ -189,9 +197,13 @@ struct PendingLayer {
 **对于红色 div 示例**：
 
 - 假设它是页面上唯一的元素
+
 - Layerizer 创建 1 个 PendingLayer
+
 - CompositingType = `kOther` (普通内容)
+
 - PropertyTreeState = Root Transform/Clip/Effect
+
 - chunks_ 包含 1 个 PaintChunk (包含红色 div 的 DrawingDisplayItem)
 
 ---
@@ -203,7 +215,9 @@ struct PendingLayer {
 对于每个 `PendingLayer`，这个阶段：
 
 1. 决定使用哪种 cc::Layer 类型
+
 2. 创建或复用 cc::Layer 对象
+
 3. 将 Blink 的 PaintChunks 转换为 cc::DisplayItemList
 
 ## 核心代码
@@ -971,7 +985,9 @@ cc::DisplayItemList {
 **为什么用 DrawRecordOp 包装？**
 
 1. **避免重复序列化**：PaintRecord 在 Blink 和 cc 之间共享，不需要拷贝 PaintOp
+
 2. **延迟执行**：PaintRecord 的实际 playback 延迟到光栅化阶段
+
 3. **统一接口**：cc::DisplayItemList 可以包含各种 cc::PaintOp，DrawRecordOp 只是其中一种
 
 ## ConversionContext 完整实例：复杂属性状态切换
@@ -1207,10 +1223,15 @@ cc::DisplayItemList {
 **关键观察：**
 
 1. **Save/Restore 严格配对**：每个 SaveOp 都有对应的 RestoreOp
+
 2. **状态栈管理**：`state_stack_` 跟踪所有打开的 clips 和 effects
+
 3. **LCA 算法**：总是找到最低公共祖先，最小化状态切换操作
+
 4. **Clip 合并优化**：相邻的矩形 clips 被合并为一个 ClipRectOp
+
 5. **Effect 的 output clip**：Effect 启动前必须先进入其 output clip
+
 6. **正确的嵌套顺序**：Effect 内部的内容被正确地包裹在 SaveLayer/Restore 之间
 
 这个例子展示了 `ConversionContext` 如何处理复杂的、交错的属性状态切换，确保生成的 `cc::DisplayItemList` 既正确又高效。
@@ -1256,12 +1277,15 @@ DisplayItemList[0]: DrawingDisplayItem {
 Compositor 使用独立的属性树 (Property Trees) 来管理 Transform/Clip/Effect：
 
 - **优势**：属性变化不需要重建 layer 树，只需更新属性树节点
+
 - **实现**：每个 cc::Layer 不直接存储 transform/clip/effect，而是存储节点 ID
 
 PropertyTreeManager 的职责：
 
 1. 为 Blink 的 PaintPropertyNode 创建对应的 cc 属性树节点
+
 2. 将节点 ID 设置到 cc::Layer
+
 3. 维护节点的缓存和复用
 
 ### 核心代码
@@ -1379,6 +1403,7 @@ Transform 变化
 **性能对比**：
 
 - 传统方式：可能需要 10-50ms (取决于复杂度)
+
 - 属性树方式：< 1ms (只是更新一个矩阵)
 
 ---
@@ -1626,7 +1651,9 @@ void GpuRasterBufferProvider::PlaybackAndCopyOnWorkerThread(...) {
 **CAP 的解决方案**：
 
 - **Overlap 检测**：只有真正重叠的内容才分层
+
 - **Decompositing**：某些 effect 可以被"拆解"避免分层
+
 - **距离限制**：只检查最近的 N 个层进行合并（避免 O(n²) 复杂度）
 
 ```cpp
@@ -1713,22 +1740,31 @@ CAP (Compositing After Paint) 是 Chromium 渲染管线的核心架构，连接�
 ## 三个阶段
 
 1. **Layerize**：分析 PaintChunks，决定分层策略 → PendingLayers
+
 2. **UpdateCompositedLayer**：创建 cc::Layer，转换内容 → cc::DisplayItemList
+
 3. **PropertyTreeManager**：创建属性树节点，关联到 layers
 
 ## 关键数据结构
 
 - **PaintArtifact** (输入)：Blink Paint 的输出，包含 DisplayItems 和 PaintChunks
+
 - **PendingLayer** (中间)：CAP 的核心，表示一个待合成的层
+
 - **cc::Layer** (输出)：Compositor 的 layer，持有 DisplayItemList 和属性树索引
+
 - **cc::DisplayItemList**：cc 格式的绘制指令列表，包含 DrawRecordOp
+
 - **cc::PropertyTrees**：独立的属性树，支持高效的属性动画
 
 ## 性能关键点
 
 - **智能分层**：避免过度分层和不必要的重绘
+
 - **DisplayItemList 缓存**：内容未变时跳过转换
+
 - **属性树直接更新**：动画不需要重新 Paint
+
 - **PaintRecord 共享**：避免重复序列化
 
 ## 与其他阶段的关系
